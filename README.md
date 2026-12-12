@@ -3,6 +3,7 @@
 **Pre-trade risk for every Phoenix perp on Solana, built on Coingecko data.**
 
 Live: [mintdesk.world/radar](https://mintdesk.world/radar) (all markets) and inside the terminal at [mintdesk.world/app](https://mintdesk.world/app) (radar card + risk lines in the order ticket).
+Demo video (1 min 38 s): [x.com/Synxneuos/status/2131675719415566375](https://x.com/Synxneuos/status/2131675719415566375)
 Track: Long Tail · Trading & Financial Markets (Coingecko API × Superteam Solana Hackathon, December 2026).
 
 ![Market Radar: NVDA with pre-trade risk](docs/radar-nvda-risk.png)
