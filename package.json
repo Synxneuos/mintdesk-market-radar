@@ -1,0 +1,15 @@
+{
+  "name": "mintdesk-market-radar",
+  "version": "1.0.0",
+  "description": "Market Radar: pre-trade risk for Phoenix perps on Solana, built on Coingecko data. Part of Mintdesk (mintdesk.world).",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "calibrate": "node scripts/calibrate.js"
+  }
+}

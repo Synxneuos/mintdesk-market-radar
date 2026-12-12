@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Radar · Mintdesk</title>
+<style>
+  :root { --bg: #070b14; --panel: #0d1422; --line: #1c2740; --text: #e8eefc; --dim: #8796b5; --blue: #4d8dff; --up: #2fd08b; --down: #ff5c6c; --amber: #ffb547; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: underline; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: .02em; } header h1 span { color: var(--blue); }
+  header p { margin: 2px 0 0; color: var(--dim); font-size: 12.5px; }
+  .attr { font: 500 11.5px var(--mono); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 0; min-height: calc(100vh - 80px); }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } aside { border-left: 0 !important; border-top: 1px solid var(--line); } }
+  section { padding: 16px 24px; overflow-x: auto; }
+  aside { border-left: 1px solid var(--line); padding: 16px 20px; background: var(--panel); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button { font: 500 11.5px var(--mono); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer; }
+  .tabs button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; } th { text-align: left; color: var(--dim); font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+  td.n, th.n { text-align: right; font-family: var(--mono); } tr.row { cursor: pointer; } tr.row:hover, tr.sel { background: #111c30; }
+  .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--amber); } .dim { color: var(--dim); }
+  .tag { font: 500 10px var(--mono); color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
+  h2 { font-size: 15px; margin: 0 0 2px; } h3 { font: 500 10.5px var(--mono); color: var(--blue); text-transform: uppercase; letter-spacing: .08em; margin: 18px 0 8px; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; } .kv span { color: var(--dim); } .kv b { font: 500 12px var(--mono); text-align: right; }
+  label { display: block; font-size: 11.5px; color: var(--dim); margin: 8px 0 3px; } input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 13px var(--mono); }
+  .risk { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .big { font: 600 22px var(--mono); } .note { font-size: 11.5px; color: var(--dim); margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1><span>◎</span> Market Radar <span class="dim" style="font-weight:400">· Mintdesk</span></h1>
+    <p>Every Phoenix perp on Solana, checked against Coingecko before you trade: spot price, how far the perp sits from it, the typical daily swing and how other venues price the same perp.</p></div>
+  <a class="attr" href="https://www.coingecko.com?utm_source=mintdesk&utm_medium=referral" target="_blank" rel="noopener">Data provided by Coingecko</a>
+</header>
+<main>
+  <section>
+    <div id="div" style="margin:0 0 12px;font-size:12.5px"></div>
+    <div class="tabs" id="tabs"></div>
+    <table id="board"></table>
+    <p class="note">Phoenix marks and funding: live from Phoenix (Solana). Spot, 24h change, volume, volatility and other-venue perps: <a href="https://www.coingecko.com?utm_source=mintdesk&utm_medium=referral" target="_blank" rel="noopener">Data provided by Coingecko</a>. "Typical day" fills in once a market has been opened. Times in UTC. <span id="upd"></span></p>
+  </section>
+  <aside id="side"><p class="dim">Loading markets…</p></aside>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const p = (x, d = 2) => (x == null || !Number.isFinite(x) ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(d)}%`);
+const usd = (x, d = 0) => (x == null || !Number.isFinite(x) ? '—' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const usdK = (x) => (x == null ? '—' : x >= 1e9 ? `$${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e3 ? `$${(x / 1e3).toFixed(1)}K` : usd(x));
+const px = (x) => (x == null || !Number.isFinite(x) ? '—' : x >= 1000 ? x.toLocaleString('en-US', { maximumFractionDigits: 2 }) : x >= 1 ? x.toFixed(4).replace(/0+$/, '').replace(/\.$/, '') : x.toPrecision(4));
+const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
+function normCdf(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989422804014327 * Math.exp((-x * x) / 2); const q = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - q : q; }
+const touchProb = (move, sig) => (move <= 0 ? 1 : Math.min(1, 2 * (1 - normCdf(move / sig))));
+function empTouch(k, tb) { // same as empiricalTouch in src/radar.js
+  if (!tb?.length || k <= tb[0][0]) return null;
+  for (let i = 1; i < tb.length; i++) { const [k0, p0] = tb[i - 1], [k1, p1] = tb[i]; if (k <= k1) return Math.exp(Math.log(p0) + ((k - k0) / (k1 - k0)) * (Math.log(p1) - Math.log(p0))); }
+  const [kl, pl] = tb[tb.length - 1], [kp, pp] = tb[tb.length - 2]; return Math.exp(Math.log(pl) + ((k - kl) / (kl - kp)) * (Math.log(pl) - Math.log(pp)));
+}
+const cats = [['all', 'All'], ['crypto', 'Crypto'], ['equity', 'Stocks'], ['index', 'Indices'], ['commodity', 'Commodities'], ['preipo', 'Pre-IPO'], ['fx', 'FX']];
+let cat = 'all', sortK = 'volume24h', rows = [], sel = 'BTC', detail = null;
+const calc = { size: 5000, equity: 10000, floor: 9700 };
+
+function divergences() {
+  if (!rows.length) { $('#div').innerHTML = ''; return; }
+  const out = [];
+  for (const r of rows) {
+    if (r.matched && Math.abs(r.gapPct) > 1) out.push(`<b>${esc(r.display)}</b> ${p(r.gapPct)} vs spot`);
+    if (r.dexGapPct != null && Math.abs(r.dexGapPct) > 1 && !(r.dexReserveUsd < 10000)) out.push(`<b>${esc(r.display)}</b> ${p(r.dexGapPct)} vs Solana DEX`);
+    if (r.hyperliquidFundingPctHour != null && r.fundingPct8h != null && Math.abs(r.fundingPct8h / 8 - r.hyperliquidFundingPctHour) > 0.005) out.push(`<b>${esc(r.display)}</b> funding/h ${p(r.fundingPct8h / 8, 4)} vs HL ${p(r.hyperliquidFundingPctHour, 4)}`);
+  }
+  $('#div').innerHTML = out.length ? `<span class="warn">Divergences now (${out.length}):</span> ${out.slice(0, 12).join(' · ')}` : '<span class="dim">No divergences above 1% right now.</span>';
+}
+function drawBoard() {
+  divergences();
+  $('#tabs').innerHTML = cats.map(([k, l]) => `<button data-c="${k}" class="${k === cat ? 'on' : ''}">${l}</button>`).join('');
+  document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => { cat = b.dataset.c; drawBoard(); });
+  const val = (r) => (sortK === 'gap' ? Math.abs(r.gapPct ?? -1) : sortK === 'dex' ? Math.abs(r.dexGapPct ?? -1) : sortK === 'chg' ? Math.abs(r.change24h ?? -1) : sortK === 'vol' ? (r.volDailyPct ?? -1) : (r.volume24h ?? -1));
+  const list = rows.filter((r) => cat === 'all' || r.category === cat).sort((a, b) => val(b) - val(a));
+  const th = (k, l) => `<th class="n" data-k="${k}">${l}${sortK === k ? ' ↓' : ''}</th>`;
+  $('#board').innerHTML = `<thead><tr><th>Market</th><th class="n">Phoenix mark</th>${th('gap', 'vs spot')}${th('dex', 'vs Solana DEX')}${th('chg', '24h')}${th('volume24h', 'Spot vol.')}${th('vol', 'Typical day')}<th class="n">Venues</th><th class="n">Basis</th><th class="n">Funding/h Phoenix · HL</th></tr></thead><tbody>${list.map((r) => `
+    <tr class="row ${r.coin === sel ? 'sel' : ''}" data-coin="${esc(r.coin)}"><td><b>${esc(r.display)}</b><span class="tag">${esc(r.category)}</span>${r.solanaMint ? '<span class="tag" title="Spot token is an SPL token on Solana">◎ SPL</span>' : ''}</td>
+    <td class="n">${px(r.mark)}</td><td class="n ${r.matched && Math.abs(r.gapPct) > 1 ? 'warn' : ''} ${r.matched ? '' : 'dim'}">${r.matched ? p(r.gapPct) : r.cgId ? 'no match' : '—'}</td>
+    <td class="n ${r.dexGapPct != null && Math.abs(r.dexGapPct) > 1 ? 'warn' : ''}">${r.dexGapPct != null ? p(r.dexGapPct) : '—'}${r.dexReserveUsd != null && r.dexReserveUsd < 10000 ? ' <span class="dim" title="Under $10K of DEX liquidity">thin</span>' : ''}</td>
+    <td class="n ${cls(r.change24h)}">${r.matched ? p(r.change24h) : '—'}</td><td class="n">${r.matched ? usdK(r.volume24h) : '—'}</td>
+    <td class="n">${r.volDailyPct != null ? `±${r.volDailyPct.toFixed(2)}%` : '<span class="dim">open</span>'}</td><td class="n">${r.venues || '—'}</td><td class="n">${p(r.medianBasisPct, 3)}</td>
+    <td class="n">${p(r.fundingPct8h == null ? null : r.fundingPct8h / 8, 4)} · ${p(r.hyperliquidFundingPctHour, 4)}</td></tr>`).join('')}</tbody>`;
+  document.querySelectorAll('#board th[data-k]').forEach((t) => t.onclick = () => { sortK = t.dataset.k; drawBoard(); });
+  document.querySelectorAll('#board tr.row').forEach((t) => t.onclick = () => { sel = t.dataset.coin; detail = null; drawBoard(); loadDetail(); });
+}
+
+function drawSide() {
+  const d = detail;
+  if (!d) { $('#side').innerHTML = `<p class="dim">Loading ${esc(sel)}…</p>`; return; }
+  const sp = d.spot, v = d.vol, pp = d.perps, ph = d.phoenix;
+  const kv = (k, x) => `<div class="kv"><span>${k}</span><b>${x}</b></div>`;
+  let h = `<h2>${esc(d.display)} <span class="tag">${esc(d.category)}</span></h2><div class="dim" style="font-size:12px">${esc(d.name)} · Phoenix perp on Solana</div><h3>Spot reference</h3>`;
+  if (sp && sp.matched) {
+    h += kv('Coingecko asset', `${esc(sp.name)} (${esc(sp.symbol.toUpperCase())})`) + kv('Spot price', px(sp.price)) + kv('Phoenix mark', px(ph.mark))
+      + kv('Phoenix vs spot', `<span class="${Math.abs(sp.gapPct) > 1 ? 'warn' : ''}">${p(sp.gapPct)}</span>`) + kv('24h change', `<span class="${cls(sp.change24h)}">${p(sp.change24h)}</span>`)
+      + kv('24h range', `${px(sp.low24h)} – ${px(sp.high24h)}`) + kv('Spot volume 24h', usdK(sp.volume24h));
+    if (sp.thin) h += `<p class="warn" style="font-size:12px">Thin spot market: treat volatility as a rough guide.</p>`;
+  } else h += `<p class="dim">${sp ? 'Coingecko price is too far from the Phoenix mark, so it is not used.' : 'No Coingecko match for this market yet.'}</p>`;
+  const sd = d.solanaDex;
+  if (sd) {
+    h += `<h3>On Solana</h3>` + kv('SPL mint', `<a href="https://solscan.io/token/${esc(sd.mint)}" target="_blank" rel="noopener" title="${esc(sd.mint)}">${esc(sd.mint.slice(0, 6))}…${esc(sd.mint.slice(-6))}</a>`);
+    if (sd.price) h += kv('Solana DEX price', px(sd.price)) + kv('Phoenix vs Solana DEX', `<span class="${Math.abs(sd.gapPct) > 1 ? 'warn' : ''}">${p(sd.gapPct)}</span>`) + kv('DEX liquidity', `${usdK(sd.reserveUsd)}${sd.thin ? ' <span class="warn">thin</span>' : ''}`) + kv('DEX volume 24h', usdK(sd.volume24h));
+    if (sd.pool) h += kv('Deepest pool', `<a href="https://www.geckoterminal.com/solana/pools/${esc(sd.pool.address)}" target="_blank" rel="noopener">${esc(sd.pool.name || 'pool')}</a> <span class="dim">${esc(sd.pool.dex || '')}</span>`);
+  }
+  h += `<h3>Volatility (7d, hourly)</h3>` + (v ? kv('Typical day (1σ)', `±${(v.daily * 100).toFixed(2)}%`) + kv('Annualized', `${(v.annual * 100).toFixed(0)}%`) + kv('Samples', `${v.samples} hourly prices`) : '<p class="dim">Not available.</p>');
+  h += `<h3>Same perp on other venues</h3>` + (pp ? kv('Venues', pp.venues) + kv('Median basis', p(pp.medianBasisPct, 3)) + kv('Open interest', usdK(pp.openInterest))
+      + kv('Funding /h Phoenix', p(ph.fundingPctHour, 4)) + (pp.hyperliquidFundingPctHour != null ? kv('Funding /h Hyperliquid', p(pp.hyperliquidFundingPctHour, 4)) : '') : '<p class="dim">No other venue lists this perp on Coingecko.</p>');
+  h += `<h3>Pre-trade risk</h3>
+    <label>Order size (USD notional)</label><input id="c-size" inputmode="decimal" value="${calc.size}">
+    <label>Desk equity (USD)</label><input id="c-eq" inputmode="decimal" value="${calc.equity}">
+    <label>Desk floor (USD), e.g. a 3% daily loss limit on $10K = 9,700</label><input id="c-floor" inputmode="decimal" value="${calc.floor}">
+    <div class="risk" id="risk"></div>`;
+  $('#side').innerHTML = h;
+  for (const [id, k] of [['#c-size', 'size'], ['#c-eq', 'equity'], ['#c-floor', 'floor']]) $(id).oninput = (e) => { calc[k] = parseFloat(e.target.value) || 0; drawRisk(); };
+  drawRisk();
+}
+
+function drawRisk() {
+  const el = $('#risk'); if (!el) return; const d = detail;
+  if (!d?.vol || !d.spot?.matched) { el.innerHTML = '<span class="dim">Needs a matched spot price and volatility.</span>'; return; }
+  const sig = d.vol.daily, n = calc.size, room = calc.equity - calc.floor;
+  if (!(n > 0)) { el.innerHTML = '<span class="dim">Enter an order size.</span>'; return; }
+  const move = room / n, k = move / sig, tm = touchProb(move, sig), te = move > 0 ? empTouch(k, d.calibration) : null, t = te === null ? tm : Math.max(tm, te);
+  el.innerHTML = `<div class="kv"><span>Typical 1-day move on this size</span><b>±${usd(n * sig)}</b></div>
+    <div class="kv"><span>Room to floor</span><b>${usd(room)}</b></div>
+    <div class="kv"><span>Floor is</span><b>${(move * 100).toFixed(2)}% away · ${k.toFixed(1)}σ</b></div>
+    <div style="margin-top:10px" class="dim">Chance price touches your floor within 24h</div>
+    <div class="big ${t > 0.25 ? 'down' : t > 0.1 ? 'warn' : 'up'}">${t >= 0.995 ? '~100%' : (t * 100).toFixed(0) + '%'}</div>
+    <div class="kv" style="margin-top:8px"><span>Random-walk model</span><b>${(tm * 100).toFixed(1)}%</b></div><div class="kv"><span>60-day back-test at ${k.toFixed(1)}σ</span><b>${te === null ? 'model is higher' : (te * 100).toFixed(1) + '%'}</b></div>
+    <div class="note">Shown: the higher of a driftless random walk on the 7-day volatility and a back-test on 60 days of hourly Coingecko prices across 16 markets (<a href="https://github.com/Synxneuos/mintdesk-market-radar/blob/main/docs/calibration.md" target="_blank" rel="noopener">calibration</a>). Real markets touch far floors more often than a random walk says, so the far end is lifted. Not a forecast. Smaller size = floor further away in σ.</div>`;
+}
+
+async function loadBoard() {
+  try { rows = await (await fetch('/api/radar')).json(); $('#upd').textContent = `Updated ${new Date().toISOString().slice(11, 16)} UTC.`; drawBoard(); } catch {}
+}
+async function loadDetail() {
+  const c = sel; drawSide();
+  try { const r = await (await fetch('/api/radar/' + encodeURIComponent(c))).json(); if (c === sel) { detail = r; drawSide(); } } catch { $('#side').innerHTML = '<p class="dim">Radar data is not available right now.</p>'; }
+}
+drawBoard(); loadBoard().then(loadDetail); setInterval(loadBoard, 60000);
+</script>
+</body>
+</html>
