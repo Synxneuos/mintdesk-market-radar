@@ -206,13 +206,31 @@ export async function warmMints() {
   warming = true;
   try { for (const id of new Set(Object.values(CG_IDS))) await solanaMint(id).catch(() => {}); await dexPrices(); } finally { warming = false; }
 }
-if (KEY) { setTimeout(() => warmMints(), 5000).unref?.(); setInterval(() => warmMints(), TTL.mint).unref?.(); }
+/** With an API key, keep 7-day volatility warm for every matched market (about 95 calls per 30 min), so the board's "Typical day" column is full. */
+let warmingVol = false;
+export async function warmVol() {
+  if (!KEY || warmingVol) return;
+  warmingVol = true;
+  try {
+    const spots = await spot();
+    for (const m of market.list()) {
+      const id = CG_IDS[m.coin]; const s = id ? spots.get(id) : null;
+      if (s && matchOk(gapOf(m.mark ?? m.mid, s.current_price, PRICE_MULT[m.coin] || 1))) await vol(id).catch(() => {});
+    }
+  } finally { warmingVol = false; }
+}
+if (KEY) {
+  setTimeout(() => warmMints().then(() => warmVol()), 5000).unref?.();
+  setInterval(() => warmMints(), TTL.mint).unref?.();
+  setInterval(() => warmVol(), TTL.vol - 60e3).unref?.();
+}
 
-function dexView(mint, dex, mark, mult) {
+export function dexView(mint, dex, mark, mult) {
   const d = mint ? dex.get(mint) : null;
   if (!d) return null;
   const gap = gapOf(mark, d.price, mult);
-  return { price: d.price * mult, gapPct: gap === null ? null : gap * 100, reserveUsd: d.reserveUsd, volume24h: d.volume24h, change24h: d.change24h, thin: d.reserveUsd < 10_000 };
+  // A stale or near-empty pool can print any price (seen live: an xStock pool 88% off with $3K in it), so the same 15% guard applies.
+  return { price: d.price * mult, gapPct: gap === null ? null : gap * 100, matched: matchOk(gap), reserveUsd: d.reserveUsd, volume24h: d.volume24h, change24h: d.change24h, thin: d.reserveUsd < 10_000 };
 }
 
 function perpView(coin, cgId, list) {
@@ -275,7 +293,7 @@ export async function board() {
       coin: m.coin, display: m.display, category: m.category, mark, fundingPct8h: Number.isFinite(m.funding) ? m.funding * 8 * 100 : null,
       cgId: s ? id : null, solanaMint: mint || null, matched: !!s && matchOk(gap), gapPct: gap === null ? null : gap * 100,
       change24h: s?.price_change_percentage_24h ?? null, volume24h: s?.total_volume ?? null, volDailyPct: v ? v.daily * 100 : null,
-      dexGapPct: dv?.gapPct ?? null, dexReserveUsd: dv?.reserveUsd ?? null,
+      dexGapPct: dv?.matched ? dv.gapPct : null, dexReserveUsd: dv?.matched ? dv.reserveUsd : null, dexOff: !!dv && !dv.matched,
       venues: p?.venues || 0, medianBasisPct: p?.medianBasisPct ?? null, hyperliquidFundingPctHour: p?.hyperliquidFundingPctHour ?? null,
     };
   });

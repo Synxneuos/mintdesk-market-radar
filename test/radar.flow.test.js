@@ -44,3 +44,13 @@ test('board carries the Solana DEX gap and the key goes only in the header', asy
   assert.ok(t.dexGapPct > 0 && t.dexReserveUsd === 2500000);
   for (const s of seen) { assert.ok(!s.u.includes('stub-key-not-real'), 'key never in a URL'); assert.equal(s.h['x-cg-pro-api-key'], 'stub-key-not-real'); }
 });
+
+test('a Solana DEX price far from the perp is flagged, not used', async () => {
+  const { dexView } = await import('../src/radar.js');
+  const dex = new Map([['M1', { price: 705.9, reserveUsd: 3114, volume24h: 136 }], ['M2', { price: 0.0036, reserveUsd: 5e5, volume24h: 1e4 }]]);
+  const off = dexView('M1', dex, 86.02, 1); // seen live: a near-empty xStock pool 88% away from the perp
+  assert.equal(off.matched, false); assert.equal(off.thin, true);
+  const ok = dexView('M2', dex, 3.61, 1000); // k market, per 1,000 tokens
+  assert.equal(ok.matched, true); assert.ok(Math.abs(ok.price - 3.6) < 1e-9);
+  assert.equal(dexView('nope', dex, 1, 1), null);
+});

@@ -27,9 +27,9 @@ For every market, before the trader clicks buy:
 - **The Solana token itself.** For tokenized assets, the radar shows the SPL mint (from Coingecko) with a Solscan link.
 - **All-markets board.** Filters for crypto, stocks, indices, commodities, pre-IPO and FX; sortable by spot gap, 24h move, volume and volatility.
 
-Example (screenshot above): a $20,000 NVDA order on a $10,000 desk with $300 to the floor. The typical day for NVDA is ±3.87%, so the typical move on that size is ±$773. The floor is only 1.50% away (0.4σ), which gives an estimated **70%** chance of touching it within 24h. A trader who sees that sizes down before the desk is lost.
+Example, NVDA (typical day ±3.87%) on a $10,000 desk with $300 to the floor: a $20,000 order puts the floor 1.50% away, 0.4σ, and the radar shows about a **70%** chance of touching it within 24h. At $2,000 (screenshot above) the floor is 3.9σ away: a random walk says 0.0%, the back-test says 0.9%, and the radar shows the honest 1%.
 
-| ![TSLA](docs/radar-tsla.png) | ![SOL](docs/radar-sol.png) |
+| ![TSLA: spot, Solana DEX price and pool](docs/radar-tsla.png) | ![BTC: perps on 32 venues, Phoenix vs Hyperliquid funding](docs/radar-btc.png) |
 |---|---|
 
 ## How Coingecko API is used
@@ -45,7 +45,7 @@ Coingecko data drives every number on the radar except the Phoenix mark and fund
 | `/onchain/simple/networks/solana/token_price/{mints}` (up to 100 mints per call) | live Solana DEX price, 24h DEX volume, total liquidity |
 | `/onchain/networks/solana/tokens/{mint}/pools` | the deepest Solana pool for the asset (DEX, address, liquidity) |
 
-Calls are cached: spot for 1 min (paid plans) or 3 min (public), volatility for 30 min, derivatives for 5 min, mints for 24h, Solana DEX prices for 2 min, pools for 10 min. With a key, all SPL mints are looked up once a day in the background, so the board can show the DEX gap for every market. The onchain endpoints need a key (Demo or paid). They are spaced out to stay inside the rate limit. Failed calls back off instead of hammering the API. Data is attributed where it is shown ("Data provided by Coingecko").
+Calls are cached: spot for 1 min (paid plans) or 3 min (public), volatility for 30 min, derivatives for 5 min, mints for 24h, Solana DEX prices for 2 min, pools for 10 min. With a key, volatility is kept warm for every matched market (about 95 calls every 30 minutes). With a key, all SPL mints are looked up once a day in the background, so the board can show the DEX gap for every market. The onchain endpoints need a key (Demo or paid). They are spaced out to stay inside the rate limit. Failed calls back off instead of hammering the API. Data is attributed where it is shown ("Data provided by Coingecko").
 
 ## How Solana is used
 
@@ -73,7 +73,7 @@ Node 22 or newer. There are no dependencies to install.
 git clone https://github.com/Synxneuos/mintdesk-market-radar
 cd mintdesk-market-radar
 cp .env.example .env      # put your Coingecko key in .env (it is git-ignored)
-npm test                  # 11 tests, no network
+npm test                  # 12 tests, no network
 npm run calibrate         # optional: re-run the back-test, writes docs/calibration.md
 npm start                 # http://localhost:8787
 ```
@@ -105,6 +105,7 @@ Near floors the model is cautious. Far floors are the dangerous ones: there, rea
 - Volatility uses the last 7 days of hourly prices. A quiet week understates a news day.
 - The floor-touch chance ignores fees, funding, drift and gaps such as weekends and earnings for stocks. It is there to make size risk visible, not to predict price.
 - Thinly traded spot tokens are flagged. Their volatility is only a rough guide.
+- Some xStock pools on Solana are nearly empty and print stale prices (on 12 Dec one sat 88% away from the perp with about $3K in it). A Solana DEX price more than 15% from the perp is marked "off" and never used.
 - Venues report funding on their own intervals. Only Hyperliquid's hourly funding is compared directly with Phoenix's hourly funding.
 
 ## License

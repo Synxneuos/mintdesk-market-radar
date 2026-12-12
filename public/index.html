@@ -41,7 +41,7 @@
     <div id="div" style="margin:0 0 12px;font-size:12.5px"></div>
     <div class="tabs" id="tabs"></div>
     <table id="board"></table>
-    <p class="note">Phoenix marks and funding: live from Phoenix (Solana). Spot, 24h change, volume, volatility and other-venue perps: <a href="https://www.coingecko.com?utm_source=mintdesk&utm_medium=referral" target="_blank" rel="noopener">Data provided by Coingecko</a>. "Typical day" fills in once a market has been opened. Times in UTC. <span id="upd"></span></p>
+    <p class="note">Phoenix marks and funding: live from Phoenix (Solana). Spot, 24h change, volume, volatility and other-venue perps: <a href="https://www.coingecko.com?utm_source=mintdesk&utm_medium=referral" target="_blank" rel="noopener">Data provided by Coingecko</a>. "Typical day" is kept warm for every market when a key is set (without a key it fills in once a market is opened). Times in UTC. <span id="upd"></span></p>
   </section>
   <aside id="side"><p class="dim">Loading markets…</p></aside>
 </main>
@@ -84,7 +84,7 @@ function drawBoard() {
   $('#board').innerHTML = `<thead><tr><th>Market</th><th class="n">Phoenix mark</th>${th('gap', 'vs spot')}${th('dex', 'vs Solana DEX')}${th('chg', '24h')}${th('volume24h', 'Spot vol.')}${th('vol', 'Typical day')}<th class="n">Venues</th><th class="n">Basis</th><th class="n">Funding/h Phoenix · HL</th></tr></thead><tbody>${list.map((r) => `
     <tr class="row ${r.coin === sel ? 'sel' : ''}" data-coin="${esc(r.coin)}"><td><b>${esc(r.display)}</b><span class="tag">${esc(r.category)}</span>${r.solanaMint ? '<span class="tag" title="Spot token is an SPL token on Solana">◎ SPL</span>' : ''}</td>
     <td class="n">${px(r.mark)}</td><td class="n ${r.matched && Math.abs(r.gapPct) > 1 ? 'warn' : ''} ${r.matched ? '' : 'dim'}">${r.matched ? p(r.gapPct) : r.cgId ? 'no match' : '—'}</td>
-    <td class="n ${r.dexGapPct != null && Math.abs(r.dexGapPct) > 1 ? 'warn' : ''}">${r.dexGapPct != null ? p(r.dexGapPct) : '—'}${r.dexReserveUsd != null && r.dexReserveUsd < 10000 ? ' <span class="dim" title="Under $10K of DEX liquidity">thin</span>' : ''}</td>
+    <td class="n ${r.dexGapPct != null && Math.abs(r.dexGapPct) > 1 ? 'warn' : ''}">${r.dexGapPct != null ? p(r.dexGapPct) : r.dexOff ? '<span class="dim" title="Solana pool price is more than 15% off, not used">off</span>' : '—'}${r.dexReserveUsd != null && r.dexReserveUsd < 10000 ? ' <span class="dim" title="Under $10K of DEX liquidity">thin</span>' : ''}</td>
     <td class="n ${cls(r.change24h)}">${r.matched ? p(r.change24h) : '—'}</td><td class="n">${r.matched ? usdK(r.volume24h) : '—'}</td>
     <td class="n">${r.volDailyPct != null ? `±${r.volDailyPct.toFixed(2)}%` : '<span class="dim">open</span>'}</td><td class="n">${r.venues || '—'}</td><td class="n">${p(r.medianBasisPct, 3)}</td>
     <td class="n">${p(r.fundingPct8h == null ? null : r.fundingPct8h / 8, 4)} · ${p(r.hyperliquidFundingPctHour, 4)}</td></tr>`).join('')}</tbody>`;
@@ -107,7 +107,8 @@ function drawSide() {
   const sd = d.solanaDex;
   if (sd) {
     h += `<h3>On Solana</h3>` + kv('SPL mint', `<a href="https://solscan.io/token/${esc(sd.mint)}" target="_blank" rel="noopener" title="${esc(sd.mint)}">${esc(sd.mint.slice(0, 6))}…${esc(sd.mint.slice(-6))}</a>`);
-    if (sd.price) h += kv('Solana DEX price', px(sd.price)) + kv('Phoenix vs Solana DEX', `<span class="${Math.abs(sd.gapPct) > 1 ? 'warn' : ''}">${p(sd.gapPct)}</span>`) + kv('DEX liquidity', `${usdK(sd.reserveUsd)}${sd.thin ? ' <span class="warn">thin</span>' : ''}`) + kv('DEX volume 24h', usdK(sd.volume24h));
+    if (sd.price && !sd.matched) h += kv('Solana DEX price', `<span class="dim">${px(sd.price)}: too far off, not used</span>`);
+    if (sd.price && sd.matched) h += kv('Solana DEX price', px(sd.price)) + kv('Phoenix vs Solana DEX', `<span class="${Math.abs(sd.gapPct) > 1 ? 'warn' : ''}">${p(sd.gapPct)}</span>`) + kv('DEX liquidity', `${usdK(sd.reserveUsd)}${sd.thin ? ' <span class="warn">thin</span>' : ''}`) + kv('DEX volume 24h', usdK(sd.volume24h));
     if (sd.pool) h += kv('Deepest pool', `<a href="https://www.geckoterminal.com/solana/pools/${esc(sd.pool.address)}" target="_blank" rel="noopener">${esc(sd.pool.name || 'pool')}</a> <span class="dim">${esc(sd.pool.dex || '')}</span>`);
   }
   h += `<h3>Volatility (7d, hourly)</h3>` + (v ? kv('Typical day (1σ)', `±${(v.daily * 100).toFixed(2)}%`) + kv('Annualized', `${(v.annual * 100).toFixed(0)}%`) + kv('Samples', `${v.samples} hourly prices`) : '<p class="dim">Not available.</p>');
